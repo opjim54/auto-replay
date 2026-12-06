@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">EchoPilot</string>
+    <string name="notification_listener_label">EchoPilot Auto-Reply Listener</string>
+    <string name="foreground_channel_name">EchoPilot Active Guard</string>
+    <string name="foreground_channel_desc">Keeps AI auto-reply active even when the screen is off.</string>
+    <string name="nav_dashboard">Command</string>
+    <string name="nav_voice">Voice AI</string>
+    <string name="nav_planner">Planner</string>
+    <string name="nav_notes">Memory</string>
+    <string name="nav_logs">Logs</string>
+    <string name="nav_settings">Providers</string>
+    <string name="nav_control">Control</string>
+</resources>

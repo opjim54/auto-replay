@@ -1,0 +1,6 @@
+{
+  "name": "EchoPilot",
+  "description": "Personal AI auto-reply and voice co-pilot with multi-provider fallback, smart idle/app-context awareness, custom memory notes, and voice workflow automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
