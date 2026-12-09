@@ -392,6 +392,74 @@ object ReplyPipeline {
         }
     }
 
+    private fun readArrivalTimes(state: ConvState): Pair<Long, Long> =
+        synchronized(state) { state.firstArrival to state.lastArrival }
+
+    private fun startGeneratingBatch(state: ConvState, gen: Int): Pair<List<IncomingMessage>, ConversationEnvelope>? =
+        synchronized(state) {
+            if (gen != state.generation) null
+            else {
+                val batch = state.buffer.toList()
+                val env = state.envelope ?: return@synchronized null
+                state.phase = Phase.GENERATING
+                if (state.batchId.isBlank()) state.batchId = UUID.randomUUID().toString().take(8)
+                batch to env
+            }
+        }
+
+    private fun finishDoneBatch(state: ConvState, ids: Set<String>) {
+        synchronized(state) {
+            state.buffer.removeAll { it.messageId in ids }
+            state.appendedToMemory.removeAll(ids)
+            state.memoryHandled.removeAll(ids)
+            state.memoryNote = null
+            state.retryCount = 0
+            state.restarts = 0
+            state.batchId = ""
+            if (state.buffer.isEmpty()) { state.firstArrival = 0L; state.lastArrival = 0L }
+        }
+    }
+
+    private fun incrementRetryCount(state: ConvState) {
+        synchronized(state) { state.retryCount++ }
+    }
+
+    private fun resetRetryCount(state: ConvState) {
+        synchronized(state) { state.retryCount = 0 }
+    }
+
+    private fun snapshotAndClearOnFailure(state: ConvState): Pair<ConversationEnvelope?, List<IncomingMessage>> =
+        synchronized(state) {
+            val env = state.envelope
+            val batch = state.buffer.toList()
+            if (env != null) state.buffer.clear()
+            env to batch
+        }
+
+    private fun finalizeBatchState(state: ConvState, gen: Int): Boolean =
+        synchronized(state) {
+            if (gen == state.generation) {
+                state.phase = Phase.IDLE
+                state.job = null
+                if (state.pendingRerun && state.buffer.isNotEmpty()) {
+                    state.pendingRerun = false
+                    state.firstArrival = System.currentTimeMillis()
+                    state.lastArrival = state.firstArrival
+                    true
+                } else false
+            } else false
+        }
+
+    private fun tryConsumeRetrySchedule(state: ConvState, gen: Int): Boolean =
+        synchronized(state) {
+            val stillCurrent = gen == state.generation && state.phase == Phase.IDLE && state.buffer.isNotEmpty()
+            if (stillCurrent) {
+                state.firstArrival = 0L
+                state.lastArrival = 0L
+            }
+            stillCurrent
+        }
+
     private suspend fun runBatch(state: ConvState, gen: Int) {
         var rerunDelay = -1L
         val wakeLock = (appContext.getSystemService(Context.POWER_SERVICE) as PowerManager)
@@ -401,7 +469,7 @@ object ReplyPipeline {
             val settings = repository.getSettingsOnce()
             // ---- debounce / aggregation window ----
             while (true) {
-                val (first, last) = synchronized(state) { state.firstArrival to state.lastArrival }
+                val (first, last) = readArrivalTimes(state)
                 val now = System.currentTimeMillis()
                 val wait = min(
                     settings.aggregationWindowMs - (now - last),
@@ -410,74 +478,43 @@ object ReplyPipeline {
                 if (wait <= 0) break
                 delay(wait.coerceAtMost(1500L))
             }
-            val batch: List<IncomingMessage>
-            val env: ConversationEnvelope
-            synchronized(state) {
-                if (gen != state.generation) return
-                batch = state.buffer.toList()
-                env = state.envelope ?: return
-                state.phase = Phase.GENERATING
-                if (state.batchId.isBlank()) state.batchId = UUID.randomUUID().toString().take(8)
-            }
+            val startPair = startGeneratingBatch(state, gen) ?: return
+            val batch = startPair.first
+            val env = startPair.second
             if (batch.isEmpty()) return
             val outcome = process(state, env, batch, settings, gen)
             when (outcome.kind) {
                 OutcomeKind.DONE -> {
                     val ids = batch.mapTo(HashSet()) { it.messageId }
-                    synchronized(state) {
-                        state.buffer.removeAll { it.messageId in ids }
-                        state.appendedToMemory.removeAll(ids)
-                        state.memoryHandled.removeAll(ids)
-                        state.memoryNote = null
-                        state.retryCount = 0
-                        state.restarts = 0
-                        state.batchId = ""
-                        if (state.buffer.isEmpty()) { state.firstArrival = 0L; state.lastArrival = 0L }
-                    }
+                    finishDoneBatch(state, ids)
                     repository.deletePendingByMessageIds(ids.toList())
                 }
                 OutcomeKind.RETRY_LATER -> {
-                    synchronized(state) { state.retryCount++ }
+                    incrementRetryCount(state)
                     rerunDelay = outcome.retryInMs
                 }
-                OutcomeKind.PENDING_STOP -> synchronized(state) { state.retryCount = 0 }
+                OutcomeKind.PENDING_STOP -> resetRetryCount(state)
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Unexpected pipeline error", e)
-            val env = synchronized(state) { state.envelope }
-            val batch = synchronized(state) { state.buffer.toList() }
+            val (env, batch) = snapshotAndClearOnFailure(state)
             if (env != null) {
                 val ce = ErrorClassifier.classify(e)
                 log(env, batch, ReplyStatus.FAILED, provider = "Error", trace = ce.message, category = ce.category)
                 batch.forEach { repository.markProcessed(it.messageId, env.conversationKey) }
                 repository.deletePendingByMessageIds(batch.map { it.messageId })
-                synchronized(state) { state.buffer.clear() }
             }
         } finally {
             if (wakeLock.isHeld) wakeLock.release()
-            var rerunNow = false
-            synchronized(state) {
-                if (gen == state.generation) {
-                    state.phase = Phase.IDLE
-                    state.job = null
-                    if (state.pendingRerun && state.buffer.isNotEmpty()) {
-                        state.pendingRerun = false
-                        state.firstArrival = System.currentTimeMillis()
-                        state.lastArrival = state.firstArrival
-                        rerunNow = true
-                    }
-                }
-            }
+            val rerunNow = finalizeBatchState(state, gen)
             if (rerunNow) {
                 schedule(state)
             } else if (rerunDelay >= 0) {
                 scope.launch {
                     delay(rerunDelay)
-                    val stillCurrent = synchronized(state) { gen == state.generation && state.phase == Phase.IDLE && state.buffer.isNotEmpty() }
-                    if (stillCurrent) {
-                        synchronized(state) { state.firstArrival = 0L; state.lastArrival = 0L }
+                    if (tryConsumeRetrySchedule(state, gen)) {
                         schedule(state)
                     }
                 }
@@ -499,6 +536,53 @@ object ReplyPipeline {
         /** Fingerprint of the configuration used; blank for template replies. */
         val configFingerprint: String = ""
     )
+
+    private fun claimAppendedToMemory(state: ConvState, batch: List<IncomingMessage>): List<IncomingMessage> =
+        synchronized(state) { batch.filter { state.appendedToMemory.add(it.messageId) } }
+
+    private fun readFirstArrival(state: ConvState): Long =
+        synchronized(state) { state.firstArrival }
+
+    private fun transitionToSending(state: ConvState, gen: Int) {
+        synchronized(state) {
+            if (gen != state.generation) throw CancellationException("Superseded by newer messages")
+            state.phase = Phase.SENDING
+        }
+    }
+
+    private fun readRetryCount(state: ConvState): Int =
+        synchronized(state) { state.retryCount }
+
+    private fun syncConfigFreshness(state: ConvState, snapshot: ConfigSnapshot): Long =
+        synchronized(state) {
+            if (state.configFingerprint.isNotEmpty() && state.configFingerprint != snapshot.fingerprint) {
+                state.lastPersonality = null
+                state.lastPersonalityAt = 0L
+                state.configChangedAt = System.currentTimeMillis()
+            }
+            state.configFingerprint = snapshot.fingerprint
+            maxOf(state.configChangedAt, snapshot.changedAt)
+        }
+
+    private fun getUnhandledMemoryBatch(state: ConvState, batch: List<IncomingMessage>): List<IncomingMessage> =
+        synchronized(state) { batch.filter { it.messageId !in state.memoryHandled } }
+
+    private fun markMemoryHandled(state: ConvState, batch: List<IncomingMessage>, res: MemoryTurnResult) {
+        synchronized(state) {
+            batch.forEach { state.memoryHandled += it.messageId }
+            state.memoryNote = res
+        }
+    }
+
+    private fun readRecentPersonality(state: ConvState, now: Long): Personality? =
+        synchronized(state) { if (now - state.lastPersonalityAt < 20 * 60_000L) state.lastPersonality else null }
+
+    private fun saveRecentPersonality(state: ConvState, personality: Personality, now: Long) {
+        synchronized(state) {
+            state.lastPersonality = personality
+            state.lastPersonalityAt = now
+        }
+    }
 
     private suspend fun process(
         state: ConvState,
@@ -583,7 +667,7 @@ object ReplyPipeline {
         val chatId = env.conversationKey
         val window = repository.getChatWindow(chatId, settings.shortTermWindow)
         if (settings.memoryEnabled) {
-            val toAppend = synchronized(state) { batch.filter { state.appendedToMemory.add(it.messageId) } }
+            val toAppend = claimAppendedToMemory(state, batch)
             toAppend.forEach { m ->
                 repository.appendChatMemory(
                     chatId, chatType, env.chatTitle, pkg, m.sender,
@@ -624,7 +708,7 @@ object ReplyPipeline {
         var generated: Generated = generatedOrNull
 
         // ---- natural minimum delay + presence re-check ----
-        val minSendAt = synchronized(state) { state.firstArrival } + settings.replyDelaySeconds * 1000L
+        val minSendAt = readFirstArrival(state) + settings.replyDelaySeconds * 1000L
         val remaining = minSendAt - System.currentTimeMillis()
         if (remaining > 0) delay(remaining)
         val fresh = repository.getSettingsOnce()
@@ -659,10 +743,7 @@ object ReplyPipeline {
             log(env, batch, ReplyStatus.SKIPPED_PHONE_ACTIVE, trace = "You picked up the phone before the reply was sent")
             return done(env, batch)
         }
-        synchronized(state) {
-            if (gen != state.generation) throw CancellationException("Superseded by newer messages")
-            state.phase = Phase.SENDING
-        }
+        transitionToSending(state, gen)
 
         // ---- send (exactly once) ----
         val sendError: ClassifiedError? = when (val ch = env.channel) {
@@ -743,7 +824,7 @@ object ReplyPipeline {
             ErrorCategory.NETWORK, ErrorCategory.NO_PROVIDER, ErrorCategory.RATE_LIMITED,
             ErrorCategory.QUOTA_EXHAUSTED, ErrorCategory.TIMEOUT, ErrorCategory.PROVIDER_ERROR
         )
-        val retries = synchronized(state) { state.retryCount }
+        val retries = readRetryCount(state)
         val processing = System.currentTimeMillis() - start
         if (transient && retries < MAX_RETRIES) {
             val base = if (ce.category == ErrorCategory.NETWORK) 30_000.0 else 45_000.0
@@ -791,15 +872,7 @@ object ReplyPipeline {
 
         // ---- configuration freshness: invalidate everything cached under an older configuration ----
         val snapshot = configSnapshot(settings, profile, env.isGroup, env.conversationKey)
-        val configChangedAt: Long = synchronized(state) {
-            if (state.configFingerprint.isNotEmpty() && state.configFingerprint != snapshot.fingerprint) {
-                state.lastPersonality = null
-                state.lastPersonalityAt = 0L
-                state.configChangedAt = System.currentTimeMillis()
-            }
-            state.configFingerprint = snapshot.fingerprint
-            maxOf(state.configChangedAt, snapshot.changedAt)
-        }
+        val configChangedAt: Long = syncConfigFreshness(state, snapshot)
 
         // Owner's exact away message on first contact (legacy feature, kept).
         val hasImages = batch.any { it.imageUris.isNotEmpty() || it.inlinePicture != null || it.preloadedImages.isNotEmpty() }
@@ -869,7 +942,7 @@ object ReplyPipeline {
 
         // ---- memory brain ----
         val memory: MemoryTurnResult = if (settings.memoryEnabled) {
-            val unhandled = synchronized(state) { batch.filter { it.messageId !in state.memoryHandled } }
+            val unhandled = getUnhandledMemoryBatch(state, batch)
             if (unhandled.isEmpty() && state.memoryNote != null) {
                 state.memoryNote!!
             } else {
@@ -880,10 +953,7 @@ object ReplyPipeline {
                     messages = batch.map { it.sender to it.text },
                     useAiExtractor = true
                 )
-                synchronized(state) {
-                    batch.forEach { state.memoryHandled += it.messageId }
-                    state.memoryNote = res
-                }
+                markMemoryHandled(state, batch, res)
                 res
             }
         } else MemoryTurnResult(emptyList(), emptyList(), "", emptyList())
@@ -908,17 +978,14 @@ object ReplyPipeline {
             else -> settings.characterMode
         }
         val enabled = settings.enabledPersonalities.mapNotNull { Personality.parse(it) }.toSet()
-        val previous = synchronized(state) { if (now - state.lastPersonalityAt < 20 * 60_000L) state.lastPersonality else null }
+        val previous = readRecentPersonality(state, now)
         // Per-contact/group character is always explicit; a global character is explicit once changed from the default.
         val explicitCharacter = (profile?.personality?.isNotBlank() == true) ||
             (manual != null && manual != Personality.FRIENDLY)
         val choice = PersonalitySelector.choose(
             mode, manual, enabled, relationship, gender, env.isGroup, texts, previous, explicit = explicitCharacter
         )
-        synchronized(state) {
-            state.lastPersonality = choice.primary
-            state.lastPersonalityAt = now
-        }
+        saveRecentPersonality(state, choice.primary, now)
 
         val length = ResponseLength.parse(profile?.replyLength?.takeIf { it != "DEFAULT" })
             ?: ResponseLength.parse(settings.responseLength)
