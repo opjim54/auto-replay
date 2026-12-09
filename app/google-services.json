@@ -1,0 +1,100 @@
+{
+  "project_info": {
+    "project_number": "107187305250",
+    "project_id": "gen-lang-client-0974217234",
+    "storage_bucket": "gen-lang-client-0974217234.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:107187305250:android:a3a9623f49dd64b7ef837b",
+        "android_client_info": {
+          "package_name": "com.aistudio.echopilot.vqmzkw"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "107187305250-g77927eje3ot4a3qos7agfparbha678p.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.echopilot.vqmzkw",
+            "certificate_hash": "e29f21578229d3d9266b09354660c2122bf4d613"
+          }
+        },
+        {
+          "client_id": "107187305250-vlimr7h1k7b758f0jp1md82ou9mn7gff.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.echopilot.vqmzkw",
+            "certificate_hash": "68a260731fcde62017178420305809a96271fb0f"
+          }
+        },
+        {
+          "client_id": "107187305250-o2ctoe8n1t65u7hrvrcm1l26b8607qof.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAW8RmkWDGxhanJN2Agyvpsoc5sBCHKVkM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "107187305250-o2ctoe8n1t65u7hrvrcm1l26b8607qof.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:107187305250:android:c5f84d1b355b62d2ef837b",
+        "android_client_info": {
+          "package_name": "com.aistudio.smartfinance.kzmwqr"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "107187305250-5lhf07142r1idlujdtmehq7936qtcamp.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.smartfinance.kzmwqr",
+            "certificate_hash": "1a994334e5fef0bee483e095022473c45df63864"
+          }
+        },
+        {
+          "client_id": "107187305250-dknad64asjbpus9keivb3u277an6ae32.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.smartfinance.kzmwqr",
+            "certificate_hash": "436a393da56f6fd93caa53bfb4417b9ef836a1df"
+          }
+        },
+        {
+          "client_id": "107187305250-o2ctoe8n1t65u7hrvrcm1l26b8607qof.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAW8RmkWDGxhanJN2Agyvpsoc5sBCHKVkM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "107187305250-o2ctoe8n1t65u7hrvrcm1l26b8607qof.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

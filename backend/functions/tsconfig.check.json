@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": ".",
+    "typeRoots": ["/opt/npm-tools/node_modules/@types"],
+    "types": ["node"]
+  },
+  "include": ["src", "test", "typecheck-stubs"]
+}

@@ -1,0 +1,6 @@
+{
+  "name": "JimPilot",
+  "description": "Jim's AI auto-reply and voice co-pilot with multi-provider fallback, smart context memory, and automated Google Drive backup.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

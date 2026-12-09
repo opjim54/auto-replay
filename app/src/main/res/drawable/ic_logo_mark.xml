@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- In-app logo (same artwork as the launcher icon, cropped to the visible area). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="72"
+    android:viewportHeight="72">
+    <group android:translateX="-18" android:translateY="-18">
+        <path android:pathData="M18,18h72v72h-72z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="108" android:endY="108">
+                    <item android:offset="0" android:color="#FF0B0F17" />
+                    <item android:offset="0.55" android:color="#FF0F2233" />
+                    <item android:offset="1" android:color="#FF083A45" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:pathData="M42,32 H66 Q78,32 78,44 V58 Q78,70 66,70 H50 L38,80 L40,70 Q30,69 30,58 V44 Q30,32 42,32 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient android:type="linear" android:startX="30" android:startY="32" android:endX="78" android:endY="80">
+                    <item android:offset="0" android:color="#FF00E5FF" />
+                    <item android:offset="1" android:color="#FF00E676" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#FF0B0F17" android:pathData="M53,39 Q54.8,49.2 65,51 Q54.8,52.8 53,63 Q51.2,52.8 41,51 Q51.2,49.2 53,39 Z" />
+        <path android:fillColor="#FF0B0F17" android:pathData="M67,37 Q67.7,41.3 72,42 Q67.7,42.7 67,47 Q66.3,42.7 62,42 Q66.3,41.3 67,37 Z" />
+    </group>
+</vector>

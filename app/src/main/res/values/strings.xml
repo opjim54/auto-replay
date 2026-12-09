@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">JimPilot</string>
+    <string name="notification_listener_label">JimPilot Auto-Reply Listener</string>
+    <string name="foreground_channel_name">JimPilot Active Guard</string>
+    <string name="foreground_channel_desc">Keeps AI auto-reply active even when the screen is off.</string>
+    <string name="nav_dashboard">Command</string>
+    <string name="nav_voice">Voice AI</string>
+    <string name="nav_planner">Planner</string>
+    <string name="nav_notes">Memory</string>
+    <string name="nav_logs">Logs</string>
+    <string name="nav_settings">Providers</string>
+    <string name="nav_control">Control</string>
+    <string name="default_web_client_id">107187305250-o2ctoe8n1t65u7hrvrcm1l26b8607qof.apps.googleusercontent.com</string>
+</resources>
